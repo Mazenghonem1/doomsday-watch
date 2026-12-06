@@ -7,13 +7,7 @@ jobs:
       - run: |
           pip install requests
           python - <<'PY'
-          import requests, datetime
-          d = datetime.date.today().strftime("%Y%m%d")
-          for u in ["https://egy.voxcinemas.com/showtimes?c=city-centre-almaza&d=" + d,
-                    "https://elcinema.com/en/theater/3101134/"]:
-              try:
-                  r = requests.get(u, timeout=20)
-                  print(u, r.status_code, len(r.content), "doomsday" in r.text.lower())
-              except Exception as e:
-                  print(u, "ERR", e)
+          import requests
+          r = requests.get("https://www.premiere-cinemas.com/en", timeout=20)
+          print(r.status_code, len(r.content), "doomsday" in r.text.lower())
           PY
