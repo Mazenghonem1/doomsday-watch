@@ -22,4 +22,4 @@ print("ok")
 
 seats = BeautifulSoup(open("fixtures/vox_seats.html").read(), "html.parser")
 print("back seats free:", watch.back_seats(seats))
-assert watch.back_seats(seats) == 27, "only row L (back) is free in the fixture"
+assert watch.back_seats(seats) == 0, "only row L is free in the fixture, and L is the FRONT row (next to the screen)"

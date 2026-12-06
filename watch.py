@@ -48,7 +48,7 @@ def parse(soup, date):
 
 
 def back_seats(soup):
-    """Free seats in the middle-to-back rows (row 0 = front; the half from the middle row backwards)."""
+    """Free seats in the middle-to-back rows. The screen is at the top of the plan, so grid-row 0 (row A) is the BACK."""
     rows = {}
     for td in soup.select("td.seat"):
         c = td["class"]
@@ -57,7 +57,7 @@ def back_seats(soup):
         free = not ({"sold", "allocated"} & set(c))
         rows[int(td["data-grid-row"])] = rows.get(int(td["data-grid-row"]), 0) + free
     order = sorted(rows)
-    return sum(rows[r] for r in order[len(order) // 2:])
+    return sum(rows[r] for r in order[:(len(order) + 1) // 2])
 
 
 def seat_map(url):
