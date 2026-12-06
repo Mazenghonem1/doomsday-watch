@@ -19,3 +19,7 @@ ordered = sorted(prem, key=watch.sort_key)
 assert ordered[0][2] == "MAX"
 print(watch.message(ordered[:3]))
 print("ok")
+
+seats = BeautifulSoup(open("fixtures/vox_seats.html").read(), "html.parser")
+print("back seats free:", watch.back_seats(seats))
+assert watch.back_seats(seats) == 27, "only row L (back) is free in the fixture"

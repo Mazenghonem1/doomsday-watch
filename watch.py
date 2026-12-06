@@ -7,6 +7,7 @@ BASE = "https://egy.voxcinemas.com"
 FORMATS = ("MAX", "IMAX", "GOLD")  # also the alert sort order; MAX first by request
 SKIP_CINEMAS = {"city-centre-alexandria"}
 STATE = "state.json"
+MIN_BACK_SEATS = 2  # alert only if at least this many free seats in the back half of the hall
 
 
 def get(url):
@@ -46,6 +47,35 @@ def parse(soup, date):
     return out
 
 
+def back_seats(soup):
+    """Free seats in the middle-to-back rows (row 0 = front; the half from the middle row backwards)."""
+    rows = {}
+    for td in soup.select("td.seat"):
+        c = td["class"]
+        if "blank" in c:
+            continue
+        free = not ({"sold", "allocated"} & set(c))
+        rows[int(td["data-grid-row"])] = rows.get(int(td["data-grid-row"]), 0) + free
+    order = sorted(rows)
+    return sum(rows[r] for r in order[len(order) // 2:])
+
+
+def seat_map(url):
+    """Follow VOX's guest booking flow (read-only GETs, nothing selected or held) to the seat plan."""
+    s = requests.Session()
+    time.sleep(1)
+    r = s.get(url, timeout=20)
+    link = BeautifulSoup(r.text, "html.parser").find("a", href=lambda h: h and h.endswith("/seats/fetch#seats"))
+    time.sleep(1)
+    r = s.get(BASE + link["href"].split("#")[0], timeout=20)  # lands on .../seats/processing
+    for _ in range(3):
+        time.sleep(2)
+        r = s.get(r.url.replace("/processing", ""), timeout=20)
+        if "seating-plan" in r.text:
+            return BeautifulSoup(r.text, "html.parser")
+    raise RuntimeError("seat plan not loaded")
+
+
 def films(soup):
     return len(soup.select("article.movie-compare"))
 
@@ -58,9 +88,10 @@ def fmt_date(d):
     return dt.datetime.strptime(d, "%Y%m%d").strftime("%a %d %b")
 
 
-def message(new):
+def message(new, back={}):
     return "Doomsday premium sessions bookable:\n" + "\n".join(
-        f"{s[2]} | {s[1]} | {fmt_date(s[3])} {s[4]} | {s[5]}" for s in sorted(new, key=sort_key))
+        f"{s[2]} | {s[1]} | {fmt_date(s[3])} {s[4]} | {'?' if back.get(s[0]) is None else back[s[0]]} back seats | {s[5]}"
+        for s in sorted(new, key=sort_key))
 
 
 def send(text):
@@ -98,13 +129,25 @@ def main():
         return json.dump(state, open(STATE, "w"))
     state["error"] = None
     hits = [s for s in sessions if s[2] in FORMATS and s[5]]
-    new = [s for s in hits if s[0] not in state["alerted"]]
+    good, back = [], {}
+    for s in hits:
+        back[s[0]] = None  # unknown: alert anyway rather than miss it
+        for _ in range(2):  # one retry; VOX sometimes answers the flow with a throttled page
+            try:
+                back[s[0]] = back_seats(seat_map(s[5]))
+                break
+            except Exception as e:
+                print("seat check failed", s[0], e)
+                time.sleep(3)
+        if back[s[0]] is None or back[s[0]] >= MIN_BACK_SEATS:
+            good.append(s)
+    new = [s for s in good if s[0] not in state["alerted"]]
     if new:
-        send(message(new))
-    state["alerted"] = [s[0] for s in hits]  # sold-out -> bookable later counts as new
+        send(message(new, back))
+    state["alerted"] = [s[0] for s in good]  # sold-out -> bookable later counts as new
     today = dt.date.today().isoformat()
     if state.get("heartbeat") != today:
-        send(f"Doomsday watcher alive: {len(sessions)} Doomsday sessions checked, {len(hits)} premium bookable.")
+        send(f"Doomsday watcher alive: {len(sessions)} Doomsday sessions checked, {len(hits)} premium bookable, {len(good)} with {MIN_BACK_SEATS}+ back seats.")
         state["heartbeat"] = today
     json.dump(state, open(STATE, "w"))
 
