@@ -1,0 +1,31 @@
+name: watch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"  # backup; cron-job.org triggers workflow_dispatch every 5 min
+concurrency:
+  group: watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests beautifulsoup4
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-restore-miss
+          restore-keys: state-
+      - run: python test_watch.py && python watch.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
