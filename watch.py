@@ -66,6 +66,8 @@ def seat_map(url):
     time.sleep(1)
     r = s.get(url, timeout=20)
     link = BeautifulSoup(r.text, "html.parser").find("a", href=lambda h: h and h.endswith("/seats/fetch#seats"))
+    if not link:
+        raise RuntimeError(f"no guest link: HTTP {r.status_code} {r.url} {len(r.text)}B {r.text[:150]!r}")
     time.sleep(1)
     r = s.get(BASE + link["href"].split("#")[0], timeout=20)  # lands on .../seats/processing
     for _ in range(3):
