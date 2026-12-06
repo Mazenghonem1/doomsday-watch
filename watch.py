@@ -66,6 +66,10 @@ def seat_map(url):
     time.sleep(1)
     r = s.get(url, timeout=20)
     link = BeautifulSoup(r.text, "html.parser").find("a", href=lambda h: h and h.endswith("/seats/fetch#seats"))
+    if not link and r.url.endswith("/processing"):  # VOX sometimes parks on an interstitial; wait and re-request
+        time.sleep(3)
+        r = s.get(r.url.replace("/processing", ""), timeout=20)
+        link = BeautifulSoup(r.text, "html.parser").find("a", href=lambda h: h and h.endswith("/seats/fetch#seats"))
     if not link:
         raise RuntimeError(f"no guest link: HTTP {r.status_code} {r.url} {len(r.text)}B {r.text[:150]!r}")
     time.sleep(1)
